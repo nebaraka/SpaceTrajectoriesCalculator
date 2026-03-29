@@ -3,6 +3,7 @@
 
 #include "vector_helpers.h"
 #include "lambert_solver.h"
+#include "kepler_propagation.h"
 
 
 // CSPICE celestial body location function
@@ -34,6 +35,10 @@ void compute_ideal_trajectory(char* a, char* b, char* date_a, char* date_b, int 
 
     printf("Calculated velocity is {%lf, %lf, %lf}\n", velocity[0], velocity[1], velocity[2]);
     printf("Calculated |v| is %lf\n", vector_module(velocity));
+
+    build_trajectories(r1);
+
+    printf("Trajectories were succesfully saved.\n");
 }
 
 

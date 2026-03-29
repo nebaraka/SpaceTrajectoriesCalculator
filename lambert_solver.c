@@ -2,39 +2,9 @@
 #include <math.h>
 
 #include "vector_helpers.h"
+#include "stumpff_functions.h"
 #include "lambert_solver.h"
 
-
-//Stumpff functions
-static SpiceDouble calculate_stumpff2(SpiceDouble z) { // C
-    if (z == 0.0) {
-        return 1/2.0;
-    }
-    else if (z > 0.0) {
-        return (1 - cos(sqrt(z))) / z;
-    }
-    else if (z < 0.0) {
-        return (cosh(sqrt(-z)) - 1) / -z;
-    }
-    else {
-        return -0;
-    }
-}
-
-static SpiceDouble calculate_stumpff3(SpiceDouble z) { // S
-    if (z == 0.0) {
-        return 1/6.0;
-    }
-    else if (z > 0.0) {
-        return (sqrt(z) - sin(sqrt(z))) / (sqrt(z) * sqrt(z) * sqrt(z));
-    }
-    else if (z < 0.0) {
-        return (sinh(sqrt(-z)) - sqrt(-z)) / (sqrt(-z) * sqrt(-z) * sqrt(-z));
-    }
-    else {
-        return -0;
-    }
-}
 
 
 // Lagrangian coefficients 
@@ -85,8 +55,8 @@ static SpiceDouble calculate_constant_a(SpiceDouble* r1, SpiceDouble* r2) {
 static SpiceDouble calculate_t(SpiceDouble z, SpiceDouble* r1, SpiceDouble* r2, const SpiceDouble MU, const SpiceDouble A) {
 
     // Stumpff functions output
-    SpiceDouble c2 = calculate_stumpff2(z);
-    SpiceDouble c3 = calculate_stumpff3(z);
+    SpiceDouble c2 = calculate_stumpff_c(z);
+    SpiceDouble c3 = calculate_stumpff_s(z);
 
     printf("z = {%lf}\n", z);
     printf("c2 = {%lf}\n", c2);
@@ -114,14 +84,24 @@ void lambert_method(SpiceDouble* r1, SpiceDouble* r2, SpiceDouble dt, SpiceDoubl
     const SpiceDouble A = calculate_constant_a(r1, r2);
 
 
-    //TODO: make z = 0
     SpiceDouble z = 0.0;
     SpiceDouble dz = 0.0;
     SpiceDouble dt_calc = 0.0;
     SpiceDouble dt_calc_delta = 0.0;
     SpiceDouble dt_derivative = 0.0;
 
+    FILE *f = fopen("trajectory.csv", "w");
+    if (f == NULL) {
+        printf("Error: Unable to open the file!\n");
+    }
+
+    fprintf(f, "iter, z, dt, vx, vy, vz\n");
+
     int counter = 0;
+
+    SpiceDouble c2;
+    SpiceDouble c3;
+    SpiceDouble y;
 
     do {
         // Calculated time
@@ -151,6 +131,15 @@ void lambert_method(SpiceDouble* r1, SpiceDouble* r2, SpiceDouble dt, SpiceDoubl
         // printf("dt_calc = {%lf}\n", dt_calc);
         // printf("dt = {%lf}\n", dt);
 
+        c2 = calculate_stumpff_c(z);
+        c3 = calculate_stumpff_s(z);
+        y = vector_module(r1) + vector_module(r2) - A * (1 - z * c3) / sqrt(c2);
+
+        calculate_velocity_vector(r1, r2, velocity, y, z, dt, MU, A);
+
+        fprintf(f, "%d,%lf,%lf,%lf,%lf,%lf\n", counter, z, dt_calc, velocity[0], velocity[1], velocity[2]);
+
+
     } while ((abs(dt - dt_calc) > 1e-6) | (counter > MAXITER));
 
     if (counter > MAXITER) {
@@ -167,10 +156,6 @@ void lambert_method(SpiceDouble* r1, SpiceDouble* r2, SpiceDouble dt, SpiceDoubl
     printf("Calculated dt value = {%lf}\n", dt_calc);
     // printf("r2 value = %lf, %lf, %lf\n", r2[0], r2[1], r2[2]);
 
-    SpiceDouble c2 = calculate_stumpff2(z);
-    SpiceDouble c3 = calculate_stumpff3(z);
-    SpiceDouble y = vector_module(r1) + vector_module(r2) - A * (1 - z * c3) / sqrt(c2);
-
-    calculate_velocity_vector(r1, r2, velocity, y, z, dt, MU, A);
+    fclose(f);
 }
 
