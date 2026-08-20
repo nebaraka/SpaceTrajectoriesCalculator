@@ -1,8 +1,9 @@
-#ifndef LAMBERT_SOLVER_H
-#define LAMBERT_SOLVER_H
+#pragma once
 
 #include "SpiceUsr.h"
 
-void lambert_method(SpiceDouble* r1, SpiceDouble* r2, SpiceDouble dt, SpiceDouble* velocity);
+#include "types.h"
 
-#endif
+#define MAXITER 50
+
+int lambert_method(const SpiceDouble r1[3], const SpiceDouble r2[3], const SpiceDouble dt, SpiceDouble velocity[3], LambertSolution solutions[MAXITER]);

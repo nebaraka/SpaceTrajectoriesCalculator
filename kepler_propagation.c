@@ -10,13 +10,14 @@
 //We minimize (t(x) - t_arrival_i) -> 0, finding x
 //Universal Kepler equation calculates time from the initial orbit point to the point with anomaly x
 
+#include "kepler_propagation.h"
 #include "stumpff_functions.h"
 #include "vector_helpers.h"
 
 #include <stdio.h>
 #include <math.h>
 
-static void universal_kepler_equation(SpiceDouble x, SpiceDouble Alpha, SpiceDouble* r0, SpiceDouble* v0, const SpiceDouble MU, SpiceDouble* f) { 
+static void universal_kepler_equation(const SpiceDouble x, const SpiceDouble Alpha, const SpiceDouble r0[3], const SpiceDouble v0[3], const SpiceDouble MU, SpiceDouble* f) { 
     //Goal: find optimal x
     //MU - global gravitational constant
     //Alpha - orbit energy. It's potential + kinetic
@@ -24,19 +25,17 @@ static void universal_kepler_equation(SpiceDouble x, SpiceDouble Alpha, SpiceDou
 
     SpiceDouble z = Alpha * x * x;
 
-    SpiceDouble v0_module = vector_module(v0);
     SpiceDouble r0_module = vector_module(r0);
 
     *f = scalar_production(r0, v0) * (1 / sqrt(MU)) * x * x * calculate_stumpff_c(z) + 
         (1 - Alpha * r0_module) * x * x * x * calculate_stumpff_s(z) + r0_module * x;
 }
 
-static void universal_kepler_equation_derivative(SpiceDouble x, SpiceDouble Alpha, SpiceDouble* r0, SpiceDouble* v0, const SpiceDouble MU, SpiceDouble* f) {
+static void universal_kepler_equation_derivative(const SpiceDouble x, const SpiceDouble Alpha, const SpiceDouble r0[3], const SpiceDouble v0[3], const SpiceDouble MU, SpiceDouble* f) {
 
 
     SpiceDouble z = Alpha * x * x;
 
-    SpiceDouble v0_module = vector_module(v0);
     SpiceDouble r0_module = vector_module(r0);
 
     *f = scalar_production(r0, v0) * (1 / sqrt(MU)) * x * (1 - z * calculate_stumpff_c(z)) + 
@@ -44,11 +43,9 @@ static void universal_kepler_equation_derivative(SpiceDouble x, SpiceDouble Alph
 }
 
 
-static void kepler_propagation(SpiceDouble* r0, SpiceDouble* v0, SpiceDouble dt) {
+static void kepler_propagation(const SpiceDouble r0[3], const SpiceDouble v0[3], const SpiceDouble dt, TrajectoryPoint *tp) {
 
     const SpiceDouble MU = 1.327124e11;
-    const SpiceDouble PI = pi_c();
-    const int MAXITER = 1e4;
     const SpiceDouble DELTA = 1e-5;
 
     SpiceDouble v0_module = vector_module(v0);
@@ -71,64 +68,81 @@ static void kepler_propagation(SpiceDouble* r0, SpiceDouble* v0, SpiceDouble dt)
 
         ++counter;
 
-    } while ((F - sqrt(MU) * dt >= DELTA) | (counter > MAXITER));
+    } while ((F - sqrt(MU) * dt >= DELTA) | (counter > MAXITER_KEPLER));
 
     
 
     SpiceDouble z = Alpha * x * x;
 
-    SpiceDouble f = 1.0 - (x * x / r0_module) * calculate_stumpff_c(z);
-    SpiceDouble g = dt - (x * x * x / sqrt(MU)) * calculate_stumpff_s(z);
+    SpiceDouble stumpff_c = calculate_stumpff_c(z);
+    SpiceDouble stumpff_s = calculate_stumpff_s(z);
 
-    SpiceDouble *r0f, *v0g;
+    SpiceDouble f = 1.0 - (x * x / r0_module) * stumpff_c;
+    SpiceDouble g = dt - (x * x * x / sqrt(MU)) * stumpff_s;
+
+    SpiceDouble r0f[3], v0g[3];
     multiply_vector_by_number(r0, f, r0f);
     multiply_vector_by_number(v0, g, v0g);
 
-    SpiceDouble *r_final;
+
+    SpiceDouble r_final[3], v_final[3];
     add_vector(r0f, v0g, 1, r_final);
+
+
+    SpiceDouble r_final_module;
+    r_final_module = vector_module(r_final);
+
+    SpiceDouble f_dot = sqrt(MU) * x * (z * stumpff_s - 1) / ( r_final_module * r0_module );
+    SpiceDouble g_dot = 1 - x * x * stumpff_c / r_final_module;
+
+    SpiceDouble r0f_dot[3], v0g_dot[3];
+    multiply_vector_by_number(r0, f_dot, r0f_dot);
+    multiply_vector_by_number(v0, g_dot, v0g_dot);
+
+    add_vector(r0f_dot, v0g_dot, 1, v_final);
+
+    tp->time = dt;
+    vequ_c(r_final, tp->r);
+    vequ_c(v_final, tp->v);
 }
 
 
-void build_trajectories(SpiceDouble *r0) {
+void build_trajectories(const SpiceDouble r0[3], const int iterations, const SpiceDouble H, LambertSolution solutions[MAXITER]) {
     //read trajectory.csv row by row
     //for each row take dt
     //call kepler_propagation() for each 1 0:dt
     //save t,r_final for each t to visualizations.csv
-
-    FILE *file = fopen("trajectory.csv", "r");
-    if (file == NULL) {
-        printf("Error: unable to open trajectory.csv!\n");
-        return;
-    }
-
-    char line[1024];
-
-    if(fgets(line, sizeof(line), file) == NULL) {
-        printf("File is empty or contains just one line!\n");
-        fclose(file);
-        return;
-    }
         
-    int iter;
-    SpiceDouble z, dt_calc, vx, vy, vz;
+    int iter = 0;
+    // SpiceDouble z; not used 
+    SpiceDouble dt_calc;
     SpiceDouble v0[3];
 
-    while (fgets(line, sizeof(line), file) != NULL) {
+    for (int i = 0; i < iterations; ++i) {
 
-        int parsed_items = sscanf(line, "%d,%lf,%lf,%lf,%lf,%lf", &iter, &z, &dt_calc, &vx, &vy, &vz);
+        iter = solutions[i].iteration;
+        // z = solutions[i].z; not used
+        dt_calc = solutions[i].time;
+        vequ_c(solutions[i].velocity, v0);
 
-        v0[0] = vx;
-        v0[1] = vy;
-        v0[2] = vz;
+        printf("Iteration %d: dt = %f, v = [%.2f, %.2f, %.2f]\n", iter, dt_calc, v0[0], v0[1], v0[2]);
 
-        if (parsed_items == 6) {
-            printf("Iteration %d: dt = %f, v = [%.2f, %.2f, %.2f]\n", iter, dt_calc, vx, vy, vz);
+        char filename[256];
+        snprintf(filename, sizeof(filename), "trajectories/kepler_trajectory_%03d.bin", iter);
 
-            kepler_propagation(r0, v0, dt_calc);
-        } else {
-            printf("Bad line is skipped: %s\n", line);
+        FILE *f = fopen(filename, "wb");
+        if (f == NULL) {
+            printf("Error: Could not open file for writing!\n");
+            return;
+        }
+
+        TrajectoryPoint tp;
+
+        for (int t = 0; t < dt_calc; t+=H) {
+            kepler_propagation(r0, v0, t, &tp);
+
+            fwrite(&tp, sizeof(TrajectoryPoint), 1, f);
         }
     }
 
-    fclose(file);
 }

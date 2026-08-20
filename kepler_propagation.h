@@ -1,8 +1,10 @@
-#ifndef KEPLER_PROPAGATION_H
-#define KEPLER_PROPAGATION_H
+#pragma once
 
 #include "SpiceUsr.h"
 
-void build_trajectories(SpiceDouble *r0);
+#include "types.h"
+#include "lambert_solver.h"
 
-#endif
+#define MAXITER_KEPLER 10000
+
+void build_trajectories(const SpiceDouble r0[3], const int iterations, const SpiceDouble H, LambertSolution solutions[MAXITER]);
