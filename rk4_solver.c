@@ -23,6 +23,7 @@ static void rk_step(const char *planets[], const int active_planets, const Spice
         bodvrd_c(planets[planet_id], "GM", 1, &dim, &mu); //get MU for planet
 
         for (int i = 0; i < 3; ++i) {
+            if (delta_r_module == 0) break;
             a[i] += mu*delta_r[i]/(delta_r_module*delta_r_module*delta_r_module);
         }
     }
@@ -47,8 +48,10 @@ void runge_kutta(const TrajectoryPoint *tp, const char *planets[],
     
     for (int t = 0; t < time; t+=H) {
 
-        SpiceDouble r_calc[3], a_step0[3], v_step1[3], a_step1[3], 
-        v_step2[3], a_step2[3], v_step3[3], a_step3[3];
+        SpiceDouble r_calc[3], a_step0[3], 
+        v_step1[3], a_step1[3], 
+        v_step2[3], a_step2[3],
+        v_step3[3], a_step3[3];
 
         rk_step(planets, active_planets, et+t, r_base, v_base, r_base, v_base, H/2, r_calc, v_step1, a_step0);
         rk_step(planets, active_planets, et+t, r_base, v_base, r_calc, v_step1, H/2, r_calc, v_step2, a_step1);

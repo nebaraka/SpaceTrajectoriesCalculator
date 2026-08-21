@@ -12,9 +12,16 @@ lsk/
 pck/
 spk/
 stars/
+trajectories/
 *.bsp
 *.bpc
 
 # 3. Unnecessary Windows files
 Thumbs.db
 Desktop.ini
+
+# 4. Unnecessary VSCode files/directories
+.vscode
+
+# 5. Other
+TODO.txt
