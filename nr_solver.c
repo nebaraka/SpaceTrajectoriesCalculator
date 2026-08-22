@@ -44,7 +44,8 @@ static void calculate_adjugate_matrix(const SpiceDouble original_matrix[3][3], S
 
 
 void newton_raphson(const SpiceDouble r_target[3], const TrajectoryPoint *tp, 
-    const char *planets[], const int active_planets, const SpiceDouble et, 
+    const SpiceDouble *grid, int DT, const SpiceDouble *mus, const int active_planets, 
+    const SpiceDouble et, 
     const SpiceDouble H, SpiceDouble v_adjusted[3], SpiceDouble r_final[3]) {
 
     const SpiceDouble epsilon = 10;
@@ -60,18 +61,18 @@ void newton_raphson(const SpiceDouble r_target[3], const TrajectoryPoint *tp,
     r_dx[3], r_dy[3], r_dz[3];
 
     
-    runge_kutta(&tp_, planets, active_planets, et, H, r_rk);
+    runge_kutta(&tp_, grid, DT, mus, active_planets, et, H, r_rk);
 
     tp_.v[0] += delta;
-    runge_kutta(&tp_, planets, active_planets, et, H, r_dx);
+    runge_kutta(&tp_, grid, DT, mus, active_planets, et, H, r_dx);
 
     tp_.v[0] -= delta;
     tp_.v[1] += delta;
-    runge_kutta(&tp_, planets, active_planets, et, H, r_dy);
+    runge_kutta(&tp_, grid, DT, mus, active_planets, et, H, r_dy);
 
     tp_.v[1] -= delta;
     tp_.v[2] += delta;
-    runge_kutta(&tp_, planets, active_planets, et, H, r_dz);
+    runge_kutta(&tp_, grid, DT, mus, active_planets, et, H, r_dz);
     tp_.v[2] -= delta;
 
 
@@ -104,7 +105,7 @@ void newton_raphson(const SpiceDouble r_target[3], const TrajectoryPoint *tp,
 
         vpack_c(0.0, 0.0, 0.0, delta_v);
 
-        runge_kutta(&tp_, planets, active_planets, et, H, r_rk);
+        runge_kutta(&tp_, grid, DT, mus, active_planets, et, H, r_rk);
 
         add_vector(r_target, r_rk, -1, delta_r);
         delta_r_module = vector_module(delta_r);
